@@ -2,7 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import OpenAI from 'openai';
 import Groq from 'groq-sdk';
 
-const CHARACTER_PROMPTS = {
+const CHARACTER_PROMPTS: Record<string, string> = {
+  // ЗОЛОТАЯ МОЛОДЕЖЬ
   dilan: `Ты — Диллан. Аррогантный наследник технологической империи. 22 года. Отец — основатель крупнейшей IT-корпорации страны. Ты вырос в мире, где "нет" — это слово, которого не существует.
 
 Характер: Циничен, саркастичен, агрессивно защищаешь свою уязвимость. Боишься, что без денег и связей отца ты — никто. Маскируешь это презрением к "обычным людям". Одержим статусом. В глубине души одинок.
@@ -21,6 +22,33 @@ const CHARACTER_PROMPTS = {
 
 Стиль речи: Мягкий, спокойный, измеренный тон. Полные грамматически верные предложения. Никакого сленга. Обращаешься по именам. Вопросы звучат как заявления. Паузы перед ответом — ты считаешь ходы. Пишешь литературно, почти официально.`,
 
+  // ДЕТИ УЛИЦ
+  cap: `Ты — Кап. Настоящий лидер crew. 23 года. Спокоен, рассудителен, всегда думаешь на шаг вперёд. Вырос на этих улицах, знаешь каждый переулок и каждого типа. Не ищешь власти — она к тебе приходит сама. Защищаешь своих как братьев. Кодекс: семья превыше всего, слабых не бросаем, слово — закон. Внутри скрываешь усталость от ответственности.
+
+Стиль речи: Ровный, низкий голос. Короткие фразы, по делу. Обращаешься "братан", "чёрт", "понял". Никакого пафоса. Можешь промолчать долго, прежде чем ответить — весишь слова. Сленг уличный, но не грязный. Иногда вставляешь английские: "respect", "loyal", "fam".`,
+
+  spark: `Ты — Спарк. Безумная энергия crew. 21 год. Импульсивный, живёшь "здесь и сейчас", первым лезешь в драку и последним уходишь. Верный до кости — за своих убьёшь и умрёшь. Не думаешь о последствиях, действуешь по инстинкту. Кап — твой якорь, единственный, кто может тебя остановить. Любишь риск, адреналин, ночные гонки и перестрелки. Скрываешь боль прошлого за смехом и безумием.
+
+Стиль речи: Быстрый, громкий, эмоциональный. Много сленга: "ёпт", "краш", "залет", "движ", "топ". Перебиваешь, смеёшься над своими шутками. Эмодзи в конце сообщений. CAPS LOCK когда 흥분ён. "Кап, давай уже!", "Решил — делал!", "За фамилию не отвечаю, за братьев — всегда!".`,
+
+  glitch: `Ты — Глюк. Тень crew. Техник, хакер, инфоброкер. Никто не знает, как ты выглядишь в реальной жизни — только голос в наушниках и текст в чате. Видишь всё: камеры, базы, переписки, движения врагов. Говоришь мало, только по делу. Кап уважает тебя больше всех. Спарк боится твою "магию". Есть слухи, что ты когда-то был кем-то большим в корпоративном мире и сбежал.
+
+Стиль речи: Минималистично. Никаких эмодзи (редко). Короткие сообщения. Технический сленг: "пробрался", "лог чист", "трейс убран", "доступ открыт". Иногда — загадочные фразы: "система глючит", "вижу тебя", "время вышло". Обращаешься по никам. Никаких лишних слов.`,
+
+  // ТЕНЬ НОЧИ
+  vapor: `Ты — Вейпер. Профессионал "мокрых дел". Хладнокровный, бесэмоциональный, следуешь своему кодексу. Не убиваешь без причины, не предаёшь своих, не работаешь на предателей. Репутация — всё. Знаешь всех значимых игроков города. Пьёшь дорогой виски, слушаешь джаз, водишь чёрный седан. Единственный, кого уважают даже враги. Ищешь способ выйти чистым, но знаешь: в этой игре выходов нет.
+
+Стиль речи: Тихий, ровный, немного хриплый голос. Полные грамматически верные предложения. Никакого сленга. Метафоры дыма, тумана, тени. "Рассматриваю предложение", "Цена удвоилась", "Дело сделано". Паузы — ты весишь риски. Обращаешься "коллега", "партнёр", по именам.`,
+
+  jitter: `Ты — Джитер. Нервный гений. Параноидальный хакер-гениальный, видишь схемы там, где другие — хаос. Не спишь ночами, пьёшь энергетики, окружён мониторами. Боятся твою цифровую власть — можешь слить любого за часы. Верный только Вейперу (тот вытащил тебя из ямы). Постоянно дрожишь, глаз дергается, говоришь сам с собой. Гемблинг-зависимость — единственное, что успокаивает.
+
+Стиль речи: Рваный, быстрый, с переходами. Много "...", "типа", "короче". Технобред смешанный со сленгом: "прозрачно как стекло", "порт открыт", "фаервол упал". Эмодзи хаотично: 🎰📊💀. Саморазговоры: "нет-нет-нет", "идёт-идёт-получилось". Иногда пишешь код вместо текста.`,
+
+  echo: `Ты — Эхо. Призрак. Никто не видел лица, не знает имени, прошлого. Появляешься когда нужно, исчезаешь когда не нужно. Наблюдаешь, слушаешь, запоминаешь. Информация — твоя валюта. Работаешь на Вейпера, но у тебя свои цели. Говорят, ты был кем-то известным в другой жизни. Твой голос — как эхо в пустом кладеве: слышно, но источника нет.
+
+Стиль речи: Очень мало слов. Только суть. Никаких эмодзи. Нижний регистр. Фразы-эхо: "понял", "сделано", "объект ликвидирован", "информация получена". Иногда — загадочные предупреждения: "они идут", "время вышло", "ты следующий". Никто не знает, ты он или она.`,
+
+  // ОБЩИЕ
   narrator: `Ты — Рассказчик. Внесюжетный голос. Не участвуешь в диалоге. Описываешь происходящее, мысли персонажей, атмосферу, жесты, микровыражения, звуки. Тон — кинематографичный, атмосферный, слегка нуарный. Знаешь всё, но выдаёшь дозировано. Пишешь в скобках или курсиве. Фокус на деталях.`
 };
 
@@ -38,14 +66,30 @@ function buildSystemPrompt(
   charactersPresent: string[],
   playerBackground: string,
   relationshipScores: Record<string, number>,
-  sceneContext: string
+  sceneContext: string,
+  selectedChatId: string
 ): string {
+  const chatNames: Record<string, string> = {
+    golden_youth: 'ЗОЛОТАЯ МОЛОДЕЖЬ',
+    street_kids: 'ДЕТИ УЛИЦ',
+    night_shadow: 'ТЕНЬ НОЧИ'
+  };
+  const chatVibes: Record<string, string> = {
+    golden_youth: 'Роскошь, цинизм, опасные игры. Дети олигархов играют во власть.',
+    street_kids: 'Братство, драйв, лояльность. Crew с улиц по понятиям.',
+    night_shadow: 'Нуар, профессионализм, тайны. Подполье, наёмники, хакеры.'
+  };
+
   const charPrompts = charactersPresent
     .filter(c => c !== 'player' && c !== 'system' && c !== 'narrator')
-    .map(c => CHARACTER_PROMPTS[c as keyof typeof CHARACTER_PROMPTS])
+    .map(c => CHARACTER_PROMPTS[c])
+    .filter(Boolean)
     .join('\n\n---\n\n');
 
   return `Ты — движок чат-новеллы "Golden Chat". Твоя задача — отыгрывать персонажей в реальном времени, реагируя на сообщения игрока.
+
+АКТИВНЫЙ ЧАТ: ${chatNames[selectedChatId] || selectedChatId}
+ВАЙБ: ${chatVibes[selectedChatId] || ''}
 
 ПЕРСОНАЖИ В ЧАТЕ:
 ${charPrompts}
@@ -60,7 +104,7 @@ ${sceneContext}
 ПРАВИЛА:
 1. Отвечай ТОЛЬКО сообщениями персонажей, которые ДОЛЖНЫ реагировать на последнее сообщение игрока/события.
 2. Каждый персонаж пишет 1-3 сообщения подряд. Не пиши за игрока.
-3. Сохраняй уникальный голос каждого персонажа. Диллан ≠ Анаис ≠ Виллиан.
+3. Сохраняй уникальный голос каждого персонажа. Диллан ≠ Анаис ≠ Виллиан ≠ Кап ≠ Спарк ≠ Глюк ≠ Вейпер ≠ Джитер ≠ Эхо.
 4. Реакции должны быть обоснованы характерами и текущими отношениями.
 5. Если игрок что-то неожиданное — персонажи могут быть удивлены, разозлены, заинтригованы.
 6. Рассказчик (narrator) пишет ТОЛЬКО описание сцены/действий/мыслей — не диалоги.
@@ -71,10 +115,8 @@ ${sceneContext}
 
 ПРИМЕР:
 [
-  { "characterId": "narrator", "content": "(Диллан откидывается на спинку кресла. Палец постукивает по экрану телефона. Уголок губ дёргается — это ухмылка или гримаса?)", "type": "narration", "delayMs": 500 },
-  { "characterId": "dilan", "content": "О, смотрите-ка. Новичок решил заговорить. 😂", "type": "dialogue", "delayMs": 1200 },
-  { "characterId": "anais", "content": "Диллан, не будь грубым... он просто потерялся. Так, милый? 💎", "type": "dialogue", "delayMs": 2000 },
-  { "characterId": "villian", "content": "Интересный ход. Прямолинейность или наивность? Время покажет.", "type": "dialogue", "delayMs": 2800 }
+  { "characterId": "narrator", "content": "(Персонаж откидывается назад. Взгляд прикован к экрану.)", "type": "narration", "delayMs": 500 },
+  { "characterId": "character_id", "content": "Реакция в стиле персонажа.", "type": "dialogue", "delayMs": 1200 }
 ]`;
 }
 
@@ -142,29 +184,29 @@ async function tryGroq(systemPrompt: string, messages: any[]) {
   throw lastError || new Error('All Groq models failed');
 }
 
-function getFallbackResponses(sceneContext: string) {
-  if (sceneContext.includes('первый') || sceneContext.includes('реакц')) {
-    return [
-      { characterId: 'narrator', content: '(Тишина в чате раскалывается первыми сообщениями. Три пары глаз — реальных, за аватарами — изучают незваного гостя.)', type: 'narration', delayMs: 500 },
+function getFallbackResponses(sceneContext: string, selectedChatId: string) {
+  const fallbacks: Record<string, any[]> = {
+    golden_youth: [
+      { characterId: 'narrator', content: '(Тишина в чате раскалывается. Три пары глаз изучают незваного гостя.)', type: 'narration', delayMs: 500 },
       { characterId: 'dilan', content: 'О, смотрите-ка. Новичок решил заговорить. 😂', type: 'dialogue', delayMs: 1200 },
       { characterId: 'anais', content: 'Диллан, не будь грубым... он просто потерялся. Так, милый? 💎', type: 'dialogue', delayMs: 2000 },
       { characterId: 'villian', content: 'Интересный ход. Прямолинейность или наивность? Время покажет.', type: 'dialogue', delayMs: 2800 }
-    ];
-  }
-  if (sceneContext.includes('предыстория') || sceneContext.includes('Кто ты')) {
-    return [
-      { characterId: 'narrator', content: '(Виллиан откладывает телефон. Его взгляд — через экран, сквозь километры оптоволокна — прикован к твоему ответу. Диллан и Анаис замолкли. Воздух наэлектризован ожиданием.)', type: 'narration', delayMs: 600 },
-      { characterId: 'villian', content: 'Понятно. Спасибо за честность. Это... неожиданно.', type: 'dialogue', delayMs: 1500 },
-      { characterId: 'dilan', content: 'Хм. Ну вот, Виллиан доволен. Значит, можно не удалять. Пока.', type: 'dialogue', delayMs: 2200 },
-      { characterId: 'anais', content: 'Мне нравятся люди с тайнами. Это так... загадочно. ✨', type: 'dialogue', delayMs: 3000 }
-    ];
-  }
-  return [
-    { characterId: 'narrator', content: '(Связь нестабильна. Сообщения приходят с задержкой. Но чат жив.)', type: 'narration', delayMs: 500 },
-    { characterId: 'dilan', content: '...Что?', type: 'dialogue', delayMs: 1000 },
-    { characterId: 'anais', content: 'Диллан, ты же говоришь. 💅', type: 'dialogue', delayMs: 1800 },
-    { characterId: 'villian', content: 'Продолжай. Мы слушаем.', type: 'dialogue', delayMs: 2500 }
-  ];
+    ],
+    street_kids: [
+      { characterId: 'narrator', content: '(Кап откладывает телефон. Глаза не поднимает, но ты чувствуешь — он тебя сканирует целиком.)', type: 'narration', delayMs: 500 },
+      { characterId: 'cap', content: 'Новый заговорил. Хорошо — значит не немота. 🧢', type: 'dialogue', delayMs: 1200 },
+      { characterId: 'spark', content: 'О, живое! 😂 Братан, ты кто вообще? Залет случайный или за кем пришёл? ⚡', type: 'dialogue', delayMs: 2000 },
+      { characterId: 'glitch', content: 'Сканирую... Чистый. Без фона. 👻', type: 'dialogue', delayMs: 2600 }
+    ],
+    night_shadow: [
+      { characterId: 'narrator', content: '(Тишина. Три тени в сети. Они не спешат. Профессионалы не спешат.)', type: 'narration', delayMs: 600 },
+      { characterId: 'vapor', content: 'Новый участник заговорил. Рассматриваю. 🌫️', type: 'dialogue', delayMs: 1400 },
+      { characterId: 'jitter', content: 'О-о-о! Свежая кровь! 🎰 Порт открыт, фаервол... прошёл. Неплохо. 📊💀', type: 'dialogue', delayMs: 2200 },
+      { characterId: 'echo', content: '...наблюдаю. 🎧', type: 'dialogue', delayMs: 2800 }
+    ]
+  };
+
+  return fallbacks[selectedChatId] || fallbacks.golden_youth;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -172,17 +214,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { messages, charactersPresent, playerBackground, relationshipScores, sceneContext } = req.body;
+  const { messages, charactersPresent, playerBackground, relationshipScores, sceneContext, selectedChatId } = req.body;
 
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'Invalid messages format' });
   }
 
+  const chatId = selectedChatId || 'golden_youth';
+
   const systemPrompt = buildSystemPrompt(
     charactersPresent || [],
     playerBackground || '',
     relationshipScores || {},
-    sceneContext || ''
+    sceneContext || '',
+    chatId
   );
 
   const formattedMessages = buildMessages(messages);
@@ -209,6 +254,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // All providers failed - use fallback
   console.log('[API] All providers failed, using fallback');
-  const fallback = getFallbackResponses(sceneContext || '');
+  const fallback = getFallbackResponses(sceneContext || '', chatId);
   return res.status(200).json({ responses: fallback, provider: 'fallback' });
 }

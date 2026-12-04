@@ -190,7 +190,7 @@ export const CHARACTERS: Record<CharacterId, Character> = {
 export const CHATS: Record<ChatId, Chat> = {
   golden_youth: {
     id: 'golden_youth',
-    name: 'ЗОЛОТАЯ МОЛОДЬ',
+    name: 'ЗОЛОТАЯ МОЛОДЕЖЬ',
     description: 'Дети олигархов, чиновников и медиа-магнатов. Власть, секреты, интриги.',
     icon: '🏙️',
     color: '#d4a843',

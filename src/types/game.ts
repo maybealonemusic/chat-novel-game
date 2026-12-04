@@ -10,7 +10,7 @@ export type CharacterId =
 
 export type ChatId = 'golden_youth' | 'street_kids' | 'night_shadow';
 
-export type Gender = 'male' | 'female' | 'other';
+export type Gender = 'male' | 'female';
 
 export interface Character {
   id: CharacterId;

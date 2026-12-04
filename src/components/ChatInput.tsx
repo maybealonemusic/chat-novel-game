@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, type KeyboardEvent } from 'react';
 import { Send, Mic, Lock } from 'lucide-react';
-import { usePendingChoices, useIsLoading, useIsTyping, useAddMessage, useSetLoading, useMessages, usePlayerInfo, useRelationships } from '../store/gameStore';
+import { usePendingChoices, useIsLoading, useIsTyping, useAddMessage, useSetLoading, useMessages, usePlayerInfo, useRelationships, useCurrentSceneId } from '../store/gameStore';
 import { cn } from '../lib/utils';
+import { CHATS } from '../data/characters';
 
 export function ChatInput() {
   const [text, setText] = useState('');
@@ -16,6 +17,20 @@ export function ChatInput() {
   const messages = useMessages();
   const { background: playerBackground } = usePlayerInfo();
   const relationshipScores = useRelationships();
+  const currentSceneId = useCurrentSceneId();
+
+  // Определяем активный чат из текущей сцены
+  const getChatIdFromScene = (sceneId: string | null): string => {
+    if (!sceneId) return 'golden_youth';
+    if (sceneId.startsWith('golden_youth_')) return 'golden_youth';
+    if (sceneId.startsWith('street_kids_')) return 'street_kids';
+    if (sceneId.startsWith('night_shadow_')) return 'night_shadow';
+    return 'golden_youth';
+  };
+
+  const chatId = getChatIdFromScene(currentSceneId);
+  const chat = CHATS[chatId as keyof typeof CHATS];
+  const charactersPresent = chat ? ['narrator', ...chat.characterIds] : ['narrator', 'dilan', 'anais', 'villian'];
 
   const canSend = text.trim().length > 0 && !isLoading && !isTyping && pendingChoices.length === 0;
 
@@ -50,10 +65,11 @@ export function ChatInput() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages,
-          charactersPresent: ['dilan', 'anais', 'villian', 'narrator'],
+          charactersPresent,
           playerBackground,
           relationshipScores,
-          sceneContext: `Игрок ответил: "${messageText}". Отыграй реакцию трёх персонажей.`
+          selectedChatId: chatId,
+          sceneContext: `Игрок ответил: "${messageText}". Отыграй реакцию персонажей чата ${chat?.name || chatId}.`
         })
       });
 

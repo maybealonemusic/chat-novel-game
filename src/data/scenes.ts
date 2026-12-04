@@ -48,12 +48,7 @@ function createChatIntroScene(chatId: ChatId): Scene {
     title: chat.name,
     description: `Ты в чате ${chat.name}. Они заметили тебя.`,
     charactersPresent: ['narrator', 'system', ...chat.characterIds],
-    narration: `Интерфейс минималистичный. Тёмный фон, акцентный цвет — ${chat.color.replace('#', '')}.
-
-**Участники ${chat.name}:**
-${chat.characterIds.map(id => `${CHATS[chatId].icon} ${id.charAt(0).toUpperCase() + id.slice(1)}`).join(' • ')} • 👤 **Ты**
-
-История сообщений загружается...`,
+    narration: `История сообщений загружается...`,
     autoAdvance: true,
     nextSceneId: `${chatId}_context`
   };

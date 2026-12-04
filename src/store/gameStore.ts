@@ -140,7 +140,7 @@ const initialState = {
   currentSceneId: 'name_input' as string | null,
   messages: [] as Message[],
   playerName: '',
-  playerGender: 'other' as Gender,
+  playerGender: 'male' as Gender,
   playerBackground: '',
   selectedChatId: null as ChatId | null,
   discoveredSecrets: [] as string[],
