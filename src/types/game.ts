@@ -1,4 +1,14 @@
-export type CharacterId = 'dilan' | 'anais' | 'villian' | 'narrator' | 'system' | 'player';
+export type CharacterId =
+  // ЗОЛОТАЯ МОЛОДЬ
+  | 'dilan' | 'anais' | 'villian'
+  // ДЕТИ УЛИЦ
+  | 'cap' | 'spark' | 'glitch'
+  // ТЕНЬ НОЧИ
+  | 'vapor' | 'jitter' | 'echo'
+  // Общие
+  | 'narrator' | 'system' | 'player';
+
+export type ChatId = 'golden_youth' | 'street_kids' | 'night_shadow';
 
 export type Gender = 'male' | 'female' | 'other';
 
@@ -13,6 +23,17 @@ export interface Character {
   isPlayer: boolean;
   isNarrator: boolean;
   isSystem: boolean;
+  chatId?: ChatId; // к какому чату принадлежит
+}
+
+export interface Chat {
+  id: ChatId;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  characterIds: CharacterId[]; // основные персонажи этого чата
+  vibe: string; // краткое описание атмосферы
 }
 
 export type MessageType = 'dialogue' | 'narration' | 'system' | 'choice' | 'internal';
@@ -72,7 +93,7 @@ export interface GameState {
   playerName: string;
   playerGender: Gender;
   playerBackground: string;
-  selectedCharacterId: CharacterId | null; // для превью: с кем общаться
+  selectedChatId: ChatId | null; // выбранный чат
   discoveredSecrets: string[];
   relationshipScores: Record<CharacterId, number>;
   flags: Record<string, boolean>;
@@ -93,7 +114,7 @@ export interface GameState {
   setPlayerInfo: (name: string, background: string) => void;
   setPlayerName: (name: string) => void;
   setPlayerGender: (gender: Gender) => void;
-  setSelectedCharacter: (characterId: CharacterId) => void;
+  setSelectedChat: (chatId: ChatId) => void;
   advanceScene: (sceneId: string, isAutoAdvance?: boolean) => Promise<void>;
   makeChoice: (choiceId: string) => Promise<void>;
   updateRelationship: (characterId: CharacterId, delta: number) => void;

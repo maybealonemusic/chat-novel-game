@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/shallow';
-import type { GameState, Message, Choice, CharacterId, Gender } from '../types/game';
+import type { GameState, Message, Choice, CharacterId, Gender, ChatId } from '../types/game';
 import { CHARACTERS } from '../data/characters';
 import { getScene } from '../data/scenes';
 
@@ -10,7 +10,7 @@ const selectPendingChoices = (state: GameState) => state.pendingChoices;
 const selectIsLoading = (state: GameState) => state.isLoading;
 const selectIsTyping = (state: GameState) => state.isTyping;
 const selectCurrentSceneId = (state: GameState) => state.currentSceneId;
-const selectPlayerInfo = (state: GameState) => ({ name: state.playerName, gender: state.playerGender, background: state.playerBackground, selectedCharacter: state.selectedCharacterId });
+const selectPlayerInfo = (state: GameState) => ({ name: state.playerName, gender: state.playerGender, background: state.playerBackground, selectedChatId: state.selectedChatId });
 const selectRelationships = (state: GameState) => state.relationshipScores;
 const selectFlags = (state: GameState) => state.flags;
 const selectOnboardingComplete = (state: GameState) => state.onboardingComplete;
@@ -26,7 +26,7 @@ const selectSetTyping = (state: GameState) => state.setTyping;
 const selectSetPlayerInfo = (state: GameState) => state.setPlayerInfo;
 const selectSetPlayerName = (state: GameState) => state.setPlayerName;
 const selectSetPlayerGender = (state: GameState) => state.setPlayerGender;
-const selectSetSelectedCharacter = (state: GameState) => state.setSelectedCharacter;
+const selectSetSelectedChat = (state: GameState) => state.setSelectedChat;
 const selectUpdateRelationship = (state: GameState) => state.updateRelationship;
 const selectSetFlag = (state: GameState) => state.setFlag;
 const selectAddSecret = (state: GameState) => state.addSecret;
@@ -82,7 +82,7 @@ function saveToStorage(state: Partial<GameState>) {
       playerName: state.playerName,
       playerGender: state.playerGender,
       playerBackground: state.playerBackground,
-      selectedCharacterId: state.selectedCharacterId,
+      selectedChatId: state.selectedChatId,
       discoveredSecrets: state.discoveredSecrets,
       relationshipScores: state.relationshipScores,
       flags: state.flags,
@@ -124,7 +124,7 @@ interface GameStore extends GameState {
   setPlayerInfo: (name: string, background: string) => void;
   setPlayerName: (name: string) => void;
   setPlayerGender: (gender: Gender) => void;
-  setSelectedCharacter: (characterId: CharacterId) => void;
+  setSelectedChat: (chatId: ChatId) => void;
   advanceScene: (sceneId: string, isAutoAdvance?: boolean) => Promise<void>;
   makeChoice: (choiceId: string) => Promise<void>;
   updateRelationship: (characterId: CharacterId, delta: number) => void;
@@ -142,12 +142,18 @@ const initialState = {
   playerName: '',
   playerGender: 'other' as Gender,
   playerBackground: '',
-  selectedCharacterId: null as CharacterId | null,
+  selectedChatId: null as ChatId | null,
   discoveredSecrets: [] as string[],
   relationshipScores: {
     dilan: 0,
     anais: 0,
     villian: 0,
+    cap: 0,
+    spark: 0,
+    glitch: 0,
+    vapor: 0,
+    jitter: 0,
+    echo: 0,
     narrator: 0,
     system: 0,
     player: 0
@@ -275,9 +281,9 @@ export const useGameStore = create<GameStore>()(
       });
     },
 
-    setSelectedCharacter: (characterId) => {
+    setSelectedChat: (chatId) => {
       set((_state) => {
-        const newState = { selectedCharacterId: characterId };
+        const newState = { selectedChatId: chatId };
         saveToStorage(newState);
         return newState;
       });
@@ -373,6 +379,17 @@ export const useGameStore = create<GameStore>()(
         isLoading: true
       };
 
+      // Handle chat selection choices - set selectedChatId and determine next scene
+      let nextSceneId: string | undefined = choice.leadsTo;
+      if (choiceId.startsWith('choose_')) {
+        const chatId = choiceId.replace('choose_', '') as ChatId;
+        updates.selectedChatId = chatId;
+        nextSceneId = `${chatId}_intro`;
+      } else if (!nextSceneId && currentSceneId) {
+        const scene = getScene(currentSceneId);
+        nextSceneId = scene?.nextSceneId;
+      }
+
       if (choice.consequence) {
         const systemMsg = createMessage('system', `⚡ ${choice.consequence}`, 'system');
         updates.messages = [...updates.messages!, systemMsg];
@@ -383,13 +400,6 @@ export const useGameStore = create<GameStore>()(
         saveToStorage(newState);
         return newState;
       });
-
-      // Determine next scene and advance
-      let nextSceneId: string | undefined = choice.leadsTo;
-      if (!nextSceneId && currentSceneId) {
-        const scene = getScene(currentSceneId);
-        nextSceneId = scene?.nextSceneId;
-      }
 
       if (nextSceneId) {
         await get().advanceScene(nextSceneId);
@@ -472,7 +482,7 @@ export const useSetTyping = () => useGameStore(selectSetTyping);
 export const useSetPlayerInfo = () => useGameStore(selectSetPlayerInfo);
 export const useSetPlayerName = () => useGameStore(selectSetPlayerName);
 export const useSetPlayerGender = () => useGameStore(selectSetPlayerGender);
-export const useSetSelectedCharacter = () => useGameStore(selectSetSelectedCharacter);
+export const useSetSelectedChat = () => useGameStore(selectSetSelectedChat);
 export const useUpdateRelationship = () => useGameStore(selectUpdateRelationship);
 export const useSetFlag = () => useGameStore(selectSetFlag);
 export const useAddSecret = () => useGameStore(selectAddSecret);
