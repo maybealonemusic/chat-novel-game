@@ -1,28 +1,21 @@
 import { useState } from 'react';
-import { useSetPlayerName, useSetPlayerGender, useSetSelectedChat, useAdvanceScene, useSetOnboardingComplete, useMakeChoice } from '../store/gameStore';
+import { useSetPlayerName, useSetPlayerGender, useSetSelectedChat, useAdvanceScene, useSetOnboardingComplete, useMakeChoice, usePendingChoices } from '../store/gameStore';
 import { cn } from '../lib/utils';
-import { ArrowRight, Sparkles, User, Target, Venus, Mars, Hash, MessageSquare } from 'lucide-react';
+import { ArrowRight, Sparkles, User, Target, Venus, Mars, MessageSquare } from 'lucide-react';
 import { CHATS, CHAT_ORDER } from '../data/characters';
 
-type OnboardingStep = 'name_gender' | 'chat_selection' | 'intro_choice' | 'loading';
+type OnboardingStep = 'name_gender' | 'chat_selection' | 'chat_reactions' | 'loading';
 
 const GENDER_OPTIONS = [
   { value: 'male' as const, label: 'Мужской', icon: <Mars className="w-5 h-5" />, color: '#3b82f6' },
-  { value: 'female' as const, label: 'Женский', icon: <Venus className="w-5 h-5" />, color: '#ec4899' },
-  { value: 'other' as const, label: 'Другой', icon: <Hash className="w-5 h-5" />, color: '#a855f7' }
-];
-
-const INTRO_CHOICES = [
-  { id: 'accept' as const, text: 'Открыть чат и посмотреть, что там', consequence: 'Погрузиться в историю с головой', icon: <MessageSquare className="w-5 h-5" /> },
-  { id: 'decline' as const, text: 'Удалить приложение и пойти спать', consequence: 'Конец игры до начала (но можно начать заново)', icon: <ArrowRight className="w-5 h-5 rotate-180" /> }
+  { value: 'female' as const, label: 'Женский', icon: <Venus className="w-5 h-5" />, color: '#ec4899' }
 ];
 
 export function Onboarding() {
   const [step, setStep] = useState<OnboardingStep>('name_gender');
   const [name, setName] = useState('');
-  const [gender, setGender] = useState<'male' | 'female' | 'other'>('other');
+  const [gender, setGender] = useState<'male' | 'female'>('male');
   const [selectedChat, setSelectedChat] = useState<keyof typeof CHATS | null>(null);
-  const [introChoice, setIntroChoice] = useState<'accept' | 'decline' | null>(null);
 
   const setPlayerName = useSetPlayerName();
   const setPlayerGender = useSetPlayerGender();
@@ -30,6 +23,7 @@ export function Onboarding() {
   const advanceScene = useAdvanceScene();
   const makeChoice = useMakeChoice();
   const setOnboardingComplete = useSetOnboardingComplete();
+  const pendingChoices = usePendingChoices();
 
   const handleContinue = async () => {
     if (step === 'name_gender') {
@@ -44,35 +38,28 @@ export function Onboarding() {
         // Advance to the chat-specific intro scene
         const introSceneId = `${selectedChat}_intro`;
         await advanceScene(introSceneId);
-        setStep('intro_choice');
+        // After advanceScene, we'll be at the reactions scene with choices
+        // Switch to chat_reactions step to show those choices
+        setStep('chat_reactions');
       } catch (err) {
         console.error('[Onboarding] advanceScene to chat intro failed:', err);
         alert('Ошибка загрузки: ' + (err instanceof Error ? err.message : String(err)));
         setStep('chat_selection');
       }
-    } else if (step === 'intro_choice' && introChoice) {
-      setStep('loading');
-      try {
-        await makeChoice(introChoice);
-        setOnboardingComplete(true);
-      } catch (err) {
-        console.error('[Onboarding] makeChoice failed:', err);
-        alert('Ошибка: ' + (err instanceof Error ? err.message : String(err)));
-        setStep('intro_choice');
-      }
     }
   };
 
-  const handleIntroChoice = async (choiceId: 'accept' | 'decline') => {
-    setIntroChoice(choiceId);
+  const handleReactionChoice = async (choiceId: string) => {
     setStep('loading');
     try {
       await makeChoice(choiceId);
+      // After making choice in reactions, it advances to act1_start
+      // Mark onboarding complete
       setOnboardingComplete(true);
     } catch (err) {
       console.error('[Onboarding] makeChoice failed:', err);
       alert('Ошибка: ' + (err instanceof Error ? err.message : String(err)));
-      setStep('intro_choice');
+      setStep('chat_reactions');
     }
   };
 
@@ -119,17 +106,17 @@ export function Onboarding() {
       {/* Progress indicator */}
       <div className="px-6 py-4 flex items-center justify-between border-b border-[#2a2a44]">
         <div className="flex items-center gap-2">
-          {(['name_gender', 'chat_selection', 'intro_choice'] as OnboardingStep[]).map((s, i) => (
+          {(['name_gender', 'chat_selection', 'chat_reactions'] as OnboardingStep[]).map((s, i) => (
             <div key={s} className="flex items-center gap-1.5">
               <div className={cn(
                 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all',
                 step === s ? 'bg-gradient-to-br from-[#d4a843] to-[#f0c85a] text-[#0a0a12]' :
-                (['name_gender', 'chat_selection', 'intro_choice'].indexOf(step) > i) ? 'bg-[#d4a843]/30 text-[#f0c85a]' :
+                (['name_gender', 'chat_selection', 'chat_reactions'].indexOf(step) > i) ? 'bg-[#d4a843]/30 text-[#f0c85a]' :
                 'bg-[#181828] border border-[#2a2a44] text-[#5a5a7a]'
               )}>
-                {(['name_gender', 'chat_selection', 'intro_choice'].indexOf(step) > i) ? <ArrowRight className="w-4 h-4" /> : i + 1}
+                {(['name_gender', 'chat_selection', 'chat_reactions'].indexOf(step) > i) ? <ArrowRight className="w-4 h-4" /> : i + 1}
               </div>
-              {i < 2 && <div className={cn('w-12 h-0.5', ['name_gender', 'chat_selection', 'intro_choice'].indexOf(step) > i ? 'bg-[#d4a843]/30' : 'bg-[#2a2a44]')} />}
+              {i < 2 && <div className={cn('w-12 h-0.5', ['name_gender', 'chat_selection', 'chat_reactions'].indexOf(step) > i ? 'bg-[#d4a843]/30' : 'bg-[#2a2a44]')} />}
             </div>
           ))}
         </div>
@@ -286,26 +273,22 @@ export function Onboarding() {
           </div>
         )}
 
-        {/* Step 3: Intro Choice (Open chat / Delete app) */}
-        {step === 'intro_choice' && (
-          <div className="max-w-md mx-auto w-full text-center animate-fade-in">
-            <div className="w-20 h-20 mx-auto mb-8 rounded-2xl bg-gradient-to-br from-[#d4a843]/20 to-[#f0c85a]/20 border border-[#d4a843]/30 flex items-center justify-center">
-              <MessageSquare className="w-10 h-10 text-[#d4a843]" />
+        {/* Step 3: Chat Reactions - show choices from scene */}
+        {step === 'chat_reactions' && pendingChoices.length > 0 && (
+          <div className="max-w-md mx-auto w-full animate-fade-in">
+            <div className="text-center mb-8">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#d4a843]/20 to-[#f0c85a]/20 border border-[#d4a843]/30 flex items-center justify-center">
+                <MessageSquare className="w-8 h-8 text-[#d4a843]" />
+              </div>
+              <h1 className="text-[#e8e8f0] text-2xl font-bold mb-2">Они заметили тебя</h1>
+              <p className="text-[#8888a0]">Выбери, как отреагируешь:</p>
             </div>
-            <h1 className="text-[#e8e8f0] text-3xl font-bold mb-4">Случайное добавление</h1>
-            <p className="text-[#8888a0] mb-8 leading-relaxed">
-              Экран телефона светится в темноте комнаты. Уведомление от неизвестного номера — не WhatsApp, не Telegram, а какое-то приложение, которого ты не устанавливал.
-              <br /><br />
-              «Вы были добавлены в чат: <span className="text-[#d4a843] font-semibold">{selectedChat ? CHATS[selectedChat].name : '???'}</span>»
-              <br /><br />
-              Ты моргаешь. Пальцы сами тянутся к экрану. Любопытство сильнее здравого смысла.
-            </p>
 
             <div className="space-y-3" role="list" aria-label="Сделай выбор">
-              {INTRO_CHOICES.map(choice => (
+              {pendingChoices.map(choice => (
                 <button
                   key={choice.id}
-                  onClick={() => handleIntroChoice(choice.id)}
+                  onClick={() => handleReactionChoice(choice.id)}
                   className={cn(
                     'w-full relative p-4 rounded-xl transition-all duration-200 text-left',
                     'bg-[#181828] border-2 border-[#2a2a44] hover:border-[#3a3a5a] hover:bg-[#1e1e30]',
@@ -315,11 +298,13 @@ export function Onboarding() {
                 >
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-lg bg-[#2a2a44] flex items-center justify-center text-[#d4a843] flex-shrink-0">
-                      {choice.icon}
+                      <MessageSquare className="w-5 h-5" />
                     </div>
                     <div className="flex-1 text-left">
                       <p className="text-[#e8e8f0] font-medium">{choice.text}</p>
-                      <p className="text-[#5a5a7a] text-xs italic mt-1">{choice.consequence}</p>
+                      {choice.consequence && (
+                        <p className="text-[#5a5a7a] text-xs italic mt-1">{choice.consequence}</p>
+                      )}
                     </div>
                   </div>
                 </button>
