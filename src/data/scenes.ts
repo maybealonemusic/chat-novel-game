@@ -29,7 +29,7 @@ const commonScenes: Record<string, Scene> = {
 
 Выбирай вёрстку. От неё зависит, с кем придётся иметь дело.`,
     choices: [
-      { id: 'choose_golden_youth', text: '🏙️ ЗОЛОТАЯ МОЛОДЬ — дети олигархов, власть, интриги', consequence: 'Попадёшь в мир роскоши и козлов' },
+      { id: 'choose_golden_youth', text: '🏙️ ЗОЛОТАЯ МОЛОДЕЖЬ — дети олигархов, власть, интриги', consequence: 'Попадёшь в мир роскоши и козлов' },
       { id: 'choose_street_kids', text: '🌃 ДЕТИ УЛИЦ — crew, братство, адреналин', consequence: 'Станешь частью тусовки с кодексом чести' },
       { id: 'choose_night_shadow', text: '🌙 ТЕНЬ НОЧИ — подполье, профи, тёмные сделки', consequence: 'Войдёшь в игру, где цена ошибки — жизнь' }
     ] satisfies Choice[],
@@ -56,7 +56,7 @@ function createChatIntroScene(chatId: ChatId): Scene {
 
 function createChatContextScene(chatId: ChatId): Scene {
   const contexts: Record<ChatId, string> = {
-    golden_youth: `**ЗОЛОТАЯ МОЛОДЬ** — это не просто групповой чат.
+    golden_youth: `**ЗОЛОТАЯ МОЛОДЕЖЬ** — это не просто групповой чат.
 
 Это закрытое общество детей олигархов, чиновников и медиа-магнатов. Они не просто общаются — они играют. В влияние, в секреты, в власть. Каждое сообщение — ход. Каждая реакция — сигнал.
 

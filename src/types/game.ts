@@ -1,5 +1,5 @@
 export type CharacterId =
-  // ЗОЛОТАЯ МОЛОДЬ
+  // ЗОЛОТАЯ МОЛОДЕЖЬ
   | 'dilan' | 'anais' | 'villian'
   // ДЕТИ УЛИЦ
   | 'cap' | 'spark' | 'glitch'

@@ -1,7 +1,7 @@
 import type { Character, CharacterId, Chat, ChatId } from '../types/game';
 
 // ============================================
-// ЧАТ 1: ЗОЛОТАЯ МОЛОДЬ (существующие)
+// ЧАТ 1: ЗОЛОТАЯ МОЛОДЕЖЬ (существующие)
 // ============================================
 const goldenYouthCharacters: Record<string, Character> = {
   dilan: {
