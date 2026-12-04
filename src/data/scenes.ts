@@ -94,7 +94,10 @@ function createChatContextScene(chatId: ChatId): Scene {
     description: 'Справка о выбранном чате',
     charactersPresent: ['narrator'],
     narration: contexts[chatId],
-    autoAdvance: true,
+    autoAdvance: false,
+    choices: [
+      { id: `${chatId}_read_rules`, text: 'Понял правила. Продолжить.', consequence: 'Персонажи увидят, что ты ознакомился с правилами' }
+    ],
     nextSceneId: `${chatId}_reactions`
   };
 }

@@ -67,7 +67,8 @@ function buildSystemPrompt(
   playerBackground: string,
   relationshipScores: Record<string, number>,
   sceneContext: string,
-  selectedChatId: string
+  selectedChatId: string,
+  lastPlayerMessage?: string
 ): string {
   const chatNames: Record<string, string> = {
     golden_youth: 'ЗОЛОТАЯ МОЛОДЕЖЬ',
@@ -101,11 +102,16 @@ ${charPrompts}
 ТЕКУЩАЯ СЦЕНА:
 ${sceneContext}
 
+${lastPlayerMessage ? `⚠️ ПОСЛЕДНЕЕ СООБЩЕНИЕ ИГРОКА (НА НЁГО НАДО ОТВЕТИТЬ):
+"${lastPlayerMessage}"
+
+ОБЯЗАТЕЛЬНО отреагируй именно на это сообщение. Персонажи должны отвечать на СУТЬ этого сообщения, а не выдавать заготовленные фразы.` : ''}
+
 ПРАВИЛА:
-1. Отвечай ТОЛЬКО сообщениями персонажей, которые ДОЛЖНЫ реагировать на последнее сообщение игрока/события.
+1. Отвечай ТОЛЬКО сообщениями персонажей, которые ДОЛЖНЫ реагировать на ПОСЛЕДНЕЕ сообщение игрока.
 2. Каждый персонаж пишет 1-3 сообщения подряд. Не пиши за игрока.
 3. Сохраняй уникальный голос каждого персонажа. Диллан ≠ Анаис ≠ Виллиан ≠ Кап ≠ Спарк ≠ Глюк ≠ Вейпер ≠ Джитер ≠ Эхо.
-4. Реакции должны быть обоснованы характерами и текущими отношениями.
+4. Реакции должны быть обоснованы характерами, текущими отношениями И содержанием последнего сообщения игрока.
 5. Если игрок что-то неожиданное — персонажи могут быть удивлены, разозлены, заинтригованы.
 6. Рассказчик (narrator) пишет ТОЛЬКО описание сцены/действий/мыслей — не диалоги.
 7. Формат ответа: СТРОГО JSON МАССИВ объектов [ { characterId, content, type, delayMs? }, ... ]
@@ -116,7 +122,7 @@ ${sceneContext}
 ПРИМЕР:
 [
   { "characterId": "narrator", "content": "(Персонаж откидывается назад. Взгляд прикован к экрану.)", "type": "narration", "delayMs": 500 },
-  { "characterId": "character_id", "content": "Реакция в стиле персонажа.", "type": "dialogue", "delayMs": 1200 }
+  { "characterId": "character_id", "content": "Реакция в стиле персонажа на то, что написал игрок.", "type": "dialogue", "delayMs": 1200 }
 ]`;
 }
 
@@ -128,6 +134,16 @@ function buildMessages(messages: any[]) {
       role: m.characterId === 'player' ? 'user' : 'assistant',
       content: `[${m.characterName}]: ${m.content}`
     }));
+}
+
+function getLastPlayerMessage(messages: any[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.characterId === 'player' && !m.isTyping && m.type !== 'choice' && m.content.trim()) {
+      return m.content.trim();
+    }
+  }
+  return undefined;
 }
 
 function parseJSONResponse(content: string) {
@@ -221,13 +237,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const chatId = selectedChatId || 'golden_youth';
+  const lastPlayerMessage = getLastPlayerMessage(messages);
 
   const systemPrompt = buildSystemPrompt(
     charactersPresent || [],
     playerBackground || '',
     relationshipScores || {},
     sceneContext || '',
-    chatId
+    chatId,
+    lastPlayerMessage
   );
 
   const formattedMessages = buildMessages(messages);
