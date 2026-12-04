@@ -1,0 +1,39 @@
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+build
+*.local
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing
+coverage
+
+# Misc
+*.pem
+.vercel
+
+# Local dev server
+server.js
+
+# Backup folders
+chat-novel-game-backup-*
+
+# Environment files (Vercel uses its own env vars)
+.env
+.env.local
+.env.*.local
