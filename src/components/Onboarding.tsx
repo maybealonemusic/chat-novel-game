@@ -342,9 +342,18 @@ export function Onboarding() {
 
     if (step === 'name_gender') {
       if (name.trim().length < 1) return;
+      setIsAdvancing(true);
       setPlayerName(name.trim());
       setPlayerGender(gender);
-      setStep('chat_selection');
+      try {
+        await advanceScene('chat_selection');
+        setStep('chat_selection');
+      } catch (err) {
+        console.error('[Onboarding] advanceScene to chat_selection failed:', err);
+        alert('Ошибка загрузки: ' + (err instanceof Error ? err.message : String(err)));
+      } finally {
+        setIsAdvancing(false);
+      }
     } else if (step === 'chat_selection' && selectedChat) {
       setIsAdvancing(true);
       setSelectedChatStore(selectedChat as import('../types/game').ChatId);
