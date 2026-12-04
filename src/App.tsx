@@ -48,9 +48,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
 }
 
 function App() {
-  const { playerName, onboardingComplete } = useGameStore();
+  const { playerName, currentSceneId, onboardingComplete } = useGameStore();
 
-  const isOnboarding = !playerName || !onboardingComplete;
+  // Onboarding scenes that should show the Onboarding component
+  const onboardingScenes = ['name_input', 'character_preview', 'intro'];
+  const isOnboardingScene = currentSceneId && onboardingScenes.includes(currentSceneId);
+  const isOnboarding = !playerName || isOnboardingScene || !onboardingComplete;
 
   return (
     <ErrorBoundary>

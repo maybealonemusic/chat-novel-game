@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/shallow';
-import type { GameState, Message, Choice, CharacterId } from '../types/game';
+import type { GameState, Message, Choice, CharacterId, Gender } from '../types/game';
 import { CHARACTERS } from '../data/characters';
 import { getScene } from '../data/scenes';
 
@@ -10,7 +10,7 @@ const selectPendingChoices = (state: GameState) => state.pendingChoices;
 const selectIsLoading = (state: GameState) => state.isLoading;
 const selectIsTyping = (state: GameState) => state.isTyping;
 const selectCurrentSceneId = (state: GameState) => state.currentSceneId;
-const selectPlayerInfo = (state: GameState) => ({ name: state.playerName, background: state.playerBackground });
+const selectPlayerInfo = (state: GameState) => ({ name: state.playerName, gender: state.playerGender, background: state.playerBackground, selectedCharacter: state.selectedCharacterId });
 const selectRelationships = (state: GameState) => state.relationshipScores;
 const selectFlags = (state: GameState) => state.flags;
 const selectOnboardingComplete = (state: GameState) => state.onboardingComplete;
@@ -24,6 +24,9 @@ const selectClearChoices = (state: GameState) => state.clearChoices;
 const selectSetLoading = (state: GameState) => state.setLoading;
 const selectSetTyping = (state: GameState) => state.setTyping;
 const selectSetPlayerInfo = (state: GameState) => state.setPlayerInfo;
+const selectSetPlayerName = (state: GameState) => state.setPlayerName;
+const selectSetPlayerGender = (state: GameState) => state.setPlayerGender;
+const selectSetSelectedCharacter = (state: GameState) => state.setSelectedCharacter;
 const selectUpdateRelationship = (state: GameState) => state.updateRelationship;
 const selectSetFlag = (state: GameState) => state.setFlag;
 const selectAddSecret = (state: GameState) => state.addSecret;
@@ -77,7 +80,9 @@ function saveToStorage(state: Partial<GameState>) {
       currentSceneId: state.currentSceneId,
       messages: state.messages,
       playerName: state.playerName,
+      playerGender: state.playerGender,
       playerBackground: state.playerBackground,
+      selectedCharacterId: state.selectedCharacterId,
       discoveredSecrets: state.discoveredSecrets,
       relationshipScores: state.relationshipScores,
       flags: state.flags,
@@ -117,6 +122,9 @@ interface GameStore extends GameState {
   setLoading: (loading: boolean) => void;
   setTyping: (typing: boolean) => void;
   setPlayerInfo: (name: string, background: string) => void;
+  setPlayerName: (name: string) => void;
+  setPlayerGender: (gender: Gender) => void;
+  setSelectedCharacter: (characterId: CharacterId) => void;
   advanceScene: (sceneId: string, isAutoAdvance?: boolean) => Promise<void>;
   makeChoice: (choiceId: string) => Promise<void>;
   updateRelationship: (characterId: CharacterId, delta: number) => void;
@@ -129,10 +137,12 @@ interface GameStore extends GameState {
 }
 
 const initialState = {
-  currentSceneId: 'intro' as string | null,
+  currentSceneId: 'name_input' as string | null,
   messages: [] as Message[],
   playerName: '',
+  playerGender: 'other' as Gender,
   playerBackground: '',
+  selectedCharacterId: null as CharacterId | null,
   discoveredSecrets: [] as string[],
   relationshipScores: {
     dilan: 0,
@@ -244,6 +254,30 @@ export const useGameStore = create<GameStore>()(
     setPlayerInfo: (name, background) => {
       set((_state) => {
         const newState = { playerName: name, playerBackground: background };
+        saveToStorage(newState);
+        return newState;
+      });
+    },
+
+    setPlayerName: (name) => {
+      set((_state) => {
+        const newState = { playerName: name };
+        saveToStorage(newState);
+        return newState;
+      });
+    },
+
+    setPlayerGender: (gender) => {
+      set((_state) => {
+        const newState = { playerGender: gender };
+        saveToStorage(newState);
+        return newState;
+      });
+    },
+
+    setSelectedCharacter: (characterId) => {
+      set((_state) => {
+        const newState = { selectedCharacterId: characterId };
         saveToStorage(newState);
         return newState;
       });
@@ -436,6 +470,9 @@ export const useClearChoices = () => useGameStore(selectClearChoices);
 export const useSetLoading = () => useGameStore(selectSetLoading);
 export const useSetTyping = () => useGameStore(selectSetTyping);
 export const useSetPlayerInfo = () => useGameStore(selectSetPlayerInfo);
+export const useSetPlayerName = () => useGameStore(selectSetPlayerName);
+export const useSetPlayerGender = () => useGameStore(selectSetPlayerGender);
+export const useSetSelectedCharacter = () => useGameStore(selectSetSelectedCharacter);
 export const useUpdateRelationship = () => useGameStore(selectUpdateRelationship);
 export const useSetFlag = () => useGameStore(selectSetFlag);
 export const useAddSecret = () => useGameStore(selectAddSecret);

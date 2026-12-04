@@ -1,5 +1,7 @@
 export type CharacterId = 'dilan' | 'anais' | 'villian' | 'narrator' | 'system' | 'player';
 
+export type Gender = 'male' | 'female' | 'other';
+
 export interface Character {
   id: CharacterId;
   name: string;
@@ -68,7 +70,9 @@ export interface GameState {
   currentSceneId: string | null;
   messages: Message[];
   playerName: string;
+  playerGender: Gender;
   playerBackground: string;
+  selectedCharacterId: CharacterId | null; // для превью: с кем общаться
   discoveredSecrets: string[];
   relationshipScores: Record<CharacterId, number>;
   flags: Record<string, boolean>;
@@ -87,6 +91,9 @@ export interface GameState {
   setLoading: (loading: boolean) => void;
   setTyping: (typing: boolean) => void;
   setPlayerInfo: (name: string, background: string) => void;
+  setPlayerName: (name: string) => void;
+  setPlayerGender: (gender: Gender) => void;
+  setSelectedCharacter: (characterId: CharacterId) => void;
   advanceScene: (sceneId: string, isAutoAdvance?: boolean) => Promise<void>;
   makeChoice: (choiceId: string) => Promise<void>;
   updateRelationship: (characterId: CharacterId, delta: number) => void;
