@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useSetPlayerName, useSetPlayerGender, useSetSelectedChat, useAdvanceScene, useSetOnboardingComplete, useMakeChoice, usePendingChoices, useCurrentSceneId, useGameStore } from '../store/gameStore';
+import { useSetPlayerName, useSetPlayerGender, useSetSelectedChat, useAdvanceScene, useSetOnboardingComplete, useCurrentSceneId, useGameStore, usePlayerInfo } from '../store/gameStore';
 import { cn } from '../lib/utils';
 import { ArrowRight, Sparkles, User, Target, Venus, Mars, MessageSquare, Check } from 'lucide-react';
-import { CHATS, CHAT_ORDER } from '../data/characters';
+import { CHATS, CHAT_ORDER, CHARACTERS } from '../data/characters';
 import { ChatView } from './ChatView';
 
-type OnboardingStep = 'name_gender' | 'chat_selection' | 'reading_rules' | 'choosing_reaction' | 'loading' | 'done';
+type OnboardingStep = 'name_gender' | 'chat_selection' | 'reading_rules' | 'loading' | 'done';
 
 const GENDER_OPTIONS = [
   { value: 'male' as const, label: 'Мужской', icon: <Mars className="w-5 h-5" />, color: '#3b82f6' },
@@ -17,13 +17,12 @@ function getOnboardingPhase(sceneId: string | null): OnboardingStep {
   if (sceneId === 'name_input') return 'name_gender';
   if (sceneId === 'chat_selection') return 'chat_selection';
   if (sceneId?.endsWith('_context')) return 'reading_rules';
-  if (sceneId?.endsWith('_reactions')) return 'choosing_reaction';
   if (sceneId?.endsWith('_act1_start')) return 'done';
   return 'name_gender';
 }
 
 // Custom UI for name/gender and chat selection steps
-function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, setSelectedChat, handleContinue, handleReactionChoice, pendingChoices, chatCards, isAdvancing }: {
+function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, setSelectedChat, handleContinue, chatCards, isAdvancing }: {
   step: OnboardingStep;
   name: string;
   setName: (v: string) => void;
@@ -31,9 +30,7 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
   setGender: (v: 'male' | 'female') => void;
   selectedChat: keyof typeof CHATS | null;
   setSelectedChat: (v: keyof typeof CHATS | null) => void;
-  handleContinue: () => void;
-  handleReactionChoice: (id: string) => void;
-  pendingChoices: { id: string; text: string; consequence?: string }[];
+  handleContinue: () => Promise<void> | void;
   chatCards: { id: string; name: string; icon: string; color: string; vibe: string; description: string; charIcons: string[]; charNames: string[] }[];
   isAdvancing: boolean;
 }) {
@@ -65,17 +62,17 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
       {/* Progress indicator */}
       <div className="px-6 py-4 flex items-center justify-between border-b border-[#2a2a44]">
         <div className="flex items-center gap-2">
-          {(['name_gender', 'chat_selection', 'reading_rules', 'choosing_reaction'] as OnboardingStep[]).map((s, i) => (
+          {(['name_gender', 'chat_selection', 'reading_rules'] as OnboardingStep[]).map((s, i) => (
             <div key={s} className="flex items-center gap-1.5">
               <div className={cn(
                 'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-all',
                 step === s ? 'bg-gradient-to-br from-[#d4a843] to-[#f0c85a] text-[#0a0a12]' :
-                (['name_gender', 'chat_selection', 'reading_rules', 'choosing_reaction'].indexOf(step) > i) ? 'bg-[#d4a843]/30 text-[#f0c85a]' :
+                (['name_gender', 'chat_selection', 'reading_rules'].indexOf(step) > i) ? 'bg-[#d4a843]/30 text-[#f0c85a]' :
                 'bg-[#181828] border border-[#2a2a44] text-[#5a5a7a]'
               )}>
                 {(['name_gender', 'chat_selection', 'reading_rules', 'choosing_reaction'].indexOf(step) > i) ? <Check className="w-4 h-4" /> : i + 1}
               </div>
-              {i < 3 && <div className={cn('w-12 h-0.5', ['name_gender', 'chat_selection', 'reading_rules', 'choosing_reaction'].indexOf(step) > i ? 'bg-[#d4a843]/30' : 'bg-[#2a2a44]')} />}
+              {i < 2 && <div className={cn('w-12 h-0.5', ['name_gender', 'chat_selection', 'reading_rules'].indexOf(step) > i ? 'bg-[#d4a843]/30' : 'bg-[#2a2a44]')} />}
             </div>
           ))}
         </div>
@@ -134,6 +131,7 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
             </div>
 
             <button
+              type="button"
               onClick={handleContinue}
               disabled={name.trim().length < 1}
               className={cn(
@@ -213,6 +211,7 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
             </div>
 
             <button
+              type="button"
               onClick={handleContinue}
               disabled={!selectedChat}
               className={cn(
@@ -233,51 +232,11 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
             <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#d4a843]/20 to-[#f0c85a]/20 border border-[#d4a843]/30 flex items-center justify-center">
               <MessageSquare className="w-8 h-8 text-[#d4a843]" />
             </div>
-            <h1 className="text-[#e8e8f0] text-2xl font-bold mb-2">Читай правила чата</h1>
-            <p className="text-[#8888a0]">Правила отображаются в чате выше. Нажми «Понял правила. Продолжить →» там.</p>
+            <h1 className="text-[#e8e8f0] text-2xl font-bold mb-2">Читай контекст чата</h1>
+            <p className="text-[#8888a0]">Контекст отображается в чате выше. Нажми «Понял. Продолжить →» там.</p>
             <div className="mt-6 flex justify-center gap-1.5">
               {[0, 1, 2].map(i => (
                 <div key={i} className="w-2 h-2 rounded-full bg-[#d4a843]/50 animate-bounce" style={{ animationDelay: `${i * 150}ms` }} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Step 4: Choosing Reaction - show choices overlay, ChatView renders reactions */}
-        {step === 'choosing_reaction' && pendingChoices.length > 0 && (
-          <div className="max-w-md mx-auto w-full animate-fade-in">
-            <div className="text-center mb-8">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#d4a843]/20 to-[#f0c85a]/20 border border-[#d4a843]/30 flex items-center justify-center">
-                <MessageSquare className="w-8 h-8 text-[#d4a843]" />
-              </div>
-              <h1 className="text-[#e8e8f0] text-2xl font-bold mb-2">Они заметили тебя</h1>
-              <p className="text-[#8888a0]">Выбери, как отреагируешь:</p>
-            </div>
-
-            <div className="space-y-3" role="list" aria-label="Сделай выбор">
-              {pendingChoices.map(choice => (
-                <button
-                  key={choice.id}
-                  onClick={() => handleReactionChoice(choice.id)}
-                  className={cn(
-                    'w-full relative p-4 rounded-xl transition-all duration-200 text-left',
-                    'bg-[#181828] border-2 border-[#2a2a44] hover:border-[#3a3a5a] hover:bg-[#1e1e30]',
-                    'focus:outline-none focus:ring-2 focus:ring-[#d4a843]/50'
-                  )}
-                  role="listitem"
-                >
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-[#2a2a44] flex items-center justify-center text-[#d4a843] flex-shrink-0">
-                      <MessageSquare className="w-5 h-5" />
-                    </div>
-                    <div className="flex-1 text-left">
-                      <p className="text-[#e8e8f0] font-medium">{choice.text}</p>
-                      {choice.consequence && (
-                        <p className="text-[#5a5a7a] text-xs italic mt-1">{choice.consequence}</p>
-                      )}
-                    </div>
-                  </div>
-                </button>
               ))}
             </div>
           </div>
@@ -288,20 +247,34 @@ function OnboardingUI({ step, name, setName, gender, setGender, selectedChat, se
 }
 
 export function Onboarding() {
-  const [name, setName] = useState('');
-  const [gender, setGender] = useState<'male' | 'female'>('male');
-  const [selectedChat, setSelectedChat] = useState<keyof typeof CHATS | null>(null);
+  // Read initial values from store to sync with persisted state
+  const { name: playerName, gender: playerGender, selectedChatId } = usePlayerInfo();
+
+  const [name, setName] = useState(playerName || '');
+  const [gender, setGender] = useState<'male' | 'female'>(playerGender || 'male');
+  const [selectedChat, setSelectedChat] = useState<keyof typeof CHATS | null>(selectedChatId);
   const [isAdvancing, setIsAdvancing] = useState(false);
 
   const setPlayerName = useSetPlayerName();
   const setPlayerGender = useSetPlayerGender();
   const setSelectedChatStore = useSetSelectedChat();
   const advanceScene = useAdvanceScene();
-  const makeChoice = useMakeChoice();
   const setOnboardingComplete = useSetOnboardingComplete();
-  const pendingChoices = usePendingChoices();
   const currentSceneId = useCurrentSceneId();
   const onboardingComplete = useGameStore(s => s.onboardingComplete);
+
+  // Sync local state with store when store changes (e.g., after loadSave)
+  useEffect(() => {
+    setName(playerName || '');
+  }, [playerName]);
+
+  useEffect(() => {
+    setGender(playerGender || 'male');
+  }, [playerGender]);
+
+  useEffect(() => {
+    setSelectedChat(selectedChatId);
+  }, [selectedChatId]);
 
   // Chat cards for selection step
   const chatCards = CHAT_ORDER.map((chatId) => {
@@ -316,7 +289,7 @@ export function Onboarding() {
         };
         return icons[cid] || '❓';
       }),
-      charNames: chat.characterIds.map(cid => cid.charAt(0).toUpperCase() + cid.slice(1))
+      charNames: chat.characterIds.map(cid => CHARACTERS[cid]?.displayName || cid)
     };
   });
 
@@ -338,15 +311,19 @@ export function Onboarding() {
   }, [step, currentSceneId, onboardingComplete, setOnboardingComplete]);
 
   const handleContinue = async () => {
+    console.log('[Onboarding] handleContinue called, step:', step, 'isAdvancing:', isAdvancing, 'name:', name);
     if (isAdvancing) return;
 
     if (step === 'name_gender') {
       if (name.trim().length < 1) return;
+      console.log('[Onboarding] handleContinue: name_gender, name:', name.trim());
       setIsAdvancing(true);
       setPlayerName(name.trim());
       setPlayerGender(gender);
       try {
+        console.log('[Onboarding] Calling advanceScene chat_selection');
         await advanceScene('chat_selection');
+        console.log('[Onboarding] advanceScene completed');
         setStep('chat_selection');
       } catch (err) {
         console.error('[Onboarding] advanceScene to chat_selection failed:', err);
@@ -372,23 +349,8 @@ export function Onboarding() {
     }
   };
 
-  const handleReactionChoice = async (choiceId: string) => {
-    if (isAdvancing) return;
-    setIsAdvancing(true);
-    try {
-      await makeChoice(choiceId);
-      // makeChoice advances to _act1_start
-      // step will sync via useEffect
-    } catch (err) {
-      console.error('[Onboarding] makeChoice failed:', err);
-      alert('Ошибка: ' + (err instanceof Error ? err.message : String(err)));
-    } finally {
-      setIsAdvancing(false);
-    }
-  };
-
-  // For steps 1-2: render custom UI
-  // For steps 3-4: render ChatView with overlay UI
+  // For steps 1-2: render custom UI only
+  // For step 3 (reading_rules): render ChatView ONLY (it handles messages + choices)
   // For step done: render ChatView only
 
   if (step === 'name_gender' || step === 'chat_selection' || step === 'loading') {
@@ -402,32 +364,12 @@ export function Onboarding() {
         selectedChat={selectedChat}
         setSelectedChat={setSelectedChat}
         handleContinue={handleContinue}
-        handleReactionChoice={handleReactionChoice}
-        pendingChoices={pendingChoices}
         chatCards={chatCards}
         isAdvancing={isAdvancing}
       />
     );
   }
 
-  // For reading_rules, choosing_reaction, done: render ChatView with overlay
-  return (
-    <>
-      <ChatView />
-      <OnboardingUI
-        step={step}
-        name={name}
-        setName={setName}
-        gender={gender}
-        setGender={setGender}
-        selectedChat={selectedChat}
-        setSelectedChat={setSelectedChat}
-        handleContinue={handleContinue}
-        handleReactionChoice={handleReactionChoice}
-        pendingChoices={pendingChoices}
-        chatCards={chatCards}
-        isAdvancing={isAdvancing}
-      />
-    </>
-  );
+  // For reading_rules, done: render ChatView only (no overlay)
+  return <ChatView />;
 }

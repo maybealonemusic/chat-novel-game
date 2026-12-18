@@ -6,48 +6,72 @@ import { useGameStore,
   useIsTyping,
   usePlayerInfo,
   useRelationships,
-  useAdvanceScene,
-  useLoadSave,
   useResetGame
 } from '../store/gameStore';
 import { MessageBubble } from './MessageBubble';
 import { ChoiceButtons } from './ChoiceButtons';
 import { ChatInput } from './ChatInput';
-import { X, RefreshCw, AlertTriangle, Download, Upload, Settings, BarChart3, HelpCircle } from 'lucide-react';
+import { X, RefreshCw, AlertTriangle, Download, Upload, Settings, BarChart3, HelpCircle, ChevronUp, ChevronDown } from 'lucide-react';
+import { getChatCharacters, CHATS } from '../data/characters';
 
 export function ChatView() {
   const messages = useMessages();
   const pendingChoices = usePendingChoices();
   const isLoading = useIsLoading();
   const isTyping = useIsTyping();
-  const advanceScene = useAdvanceScene();
-  const loadSave = useLoadSave();
   const resetGame = useResetGame();
-  const { name: playerName, background: playerBackground } = usePlayerInfo();
+  const { name: playerName, background: playerBackground, selectedChatId } = usePlayerInfo();
   const relationships = useRelationships();
 
+  // Get current chat name for header
+  const currentChatName = selectedChatId && CHATS[selectedChatId] ? CHATS[selectedChatId].name : 'Выбери чат';
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
+  const scrollToTop = useCallback(() => {
+    messagesContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    // Guard against division by zero when content fits in viewport
+    if (scrollHeight <= clientHeight) {
+      setShowScrollToTop(false);
+      setShowScrollToBottom(false);
+      return;
+    }
+    const scrollPercent = scrollTop / (scrollHeight - clientHeight);
+    setShowScrollToTop(scrollPercent > 0.1);
+    setShowScrollToBottom(scrollPercent < 0.9);
+  }, []);
+
   useEffect(() => {
     scrollToBottom();
-  }, [messages, pendingChoices, isLoading, isTyping, scrollToBottom]);
+  }, [messages, pendingChoices, scrollToBottom]);
 
-  // Initialize game on mount - only load save for restore, not for fresh start
   useEffect(() => {
-    loadSave();
-    const state = useGameStore.getState();
-    const saved = localStorage.getItem('golden-chat-save');
-    if (saved && state.messages.length === 0 && state.currentSceneId) {
-      advanceScene(state.currentSceneId);
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.addEventListener('scroll', handleScroll, { passive: true });
     }
-  }, []);
+    return () => {
+      if (container) {
+        container.removeEventListener('scroll', handleScroll);
+      }
+    };
+  }, [handleScroll]);
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -102,10 +126,14 @@ export function ChatView() {
       reader.onload = (event) => {
         try {
           const data = JSON.parse(event.target?.result as string);
-          localStorage.setItem('golden-chat-save', JSON.stringify({
-            state: data,
-            version: 0
-          }));
+          // Validate required fields
+          const requiredFields = ['currentSceneId', 'messages', 'playerName', 'playerBackground', 'selectedChatId', 'relationshipScores', 'flags'];
+          if (!requiredFields.every(f => f in data)) {
+            alert('Ошибка: неверная структура файла сохранения (отсутствуют обязательные поля)');
+            return;
+          }
+          // Save directly without wrapper (loadFromStorage expects flat GameState)
+          localStorage.setItem('golden-chat-save', JSON.stringify(data));
           if (confirm('Сохранение загружено. Перезагрузить игру?')) {
             window.location.reload();
           }
@@ -127,6 +155,9 @@ export function ChatView() {
     return `❤️‍🔥 ${score} (враг)`;
   };
 
+  // Get characters for current chat (excluding narrator, system, player)
+  const chatCharacters = selectedChatId ? getChatCharacters(selectedChatId) : [];
+
   // Render menu content outside to avoid re-render issues
   const renderMenu = () => {
     if (!isMenuOpen) return null;
@@ -145,18 +176,17 @@ export function ChatView() {
         <div className="px-4 py-3 border-b border-[#2a2a44]">
           <p className="text-[#8888a0] text-xs uppercase tracking-wider mb-2">Отношения</p>
           <div className="space-y-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-[#e8e8f0]">Диллан</span>
-              <span className="text-[#c44d4d] font-mono">{formatRelationship(relationships.dilan)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#e8e8f0]">Анаис</span>
-              <span className="text-[#d4a843] font-mono">{formatRelationship(relationships.anais)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#e8e8f0]">Виллиан</span>
-              <span className="text-[#6b8fff] font-mono">{formatRelationship(relationships.villian)}</span>
-            </div>
+            {chatCharacters.map((char) => (
+              <div key={char.id} className="flex justify-between">
+                <span className="text-[#e8e8f0]">{char.displayName}</span>
+                <span className="font-mono" style={{ color: char.color }}>
+                  {formatRelationship(selectedChatId ? relationships[selectedChatId]?.[char.id] || 0 : 0)}
+                </span>
+              </div>
+            ))}
+            {chatCharacters.length === 0 && (
+              <p className="text-[#5a5a7a] text-sm italic">Выбери чат, чтобы увидеть отношения</p>
+            )}
           </div>
         </div>
 
@@ -254,7 +284,7 @@ export function ChatView() {
             <span className="text-[#0a0a12] font-bold text-lg">✦</span>
           </div>
           <div>
-            <h1 className="text-[#e8e8f0] font-semibold text-base">ZOLOTAYA MOLODYOZH</h1>
+            <h1 className="text-[#e8e8f0] font-semibold text-base">{currentChatName}</h1>
             <p className="text-[#8888a0] text-xs">Чат • 4 участника • Защищено</p>
           </div>
         </div>
@@ -281,7 +311,8 @@ export function ChatView() {
       </header>
 
       <div
-        className="flex-1 overflow-y-auto scrollbar-thin px-4 py-4 space-y-1"
+        ref={messagesContainerRef}
+        className="flex-1 overflow-y-auto scrollbar-thin px-4 py-4 space-y-1 relative"
         role="log"
         aria-live="polite"
         aria-label="История чата"
@@ -299,16 +330,40 @@ export function ChatView() {
 
         {(isLoading || isTyping) && (
           <div className="flex justify-center py-2">
-            <div className="flex items-center gap-1.5 text-[#8888a0] text-sm">
-              <span className="typing-dot"></span>
-              <span className="typing-dot" style={{ animationDelay: '0.1s' }}></span>
-              <span className="typing-dot" style={{ animationDelay: '0.2s' }}></span>
-              <span>{isLoading ? 'Генерация ответа...' : 'Кто-то печатает...'}</span>
+            <div className="flex items-center gap-2 text-[#8888a0] text-sm">
+              <div className="typing-indicator typing-wave" aria-hidden="true">
+                <span className="dot"></span>
+                <span className="dot"></span>
+                <span className="dot"></span>
+              </div>
+              <span>печатает...</span>
             </div>
           </div>
         )}
 
         <div ref={messagesEndRef} />
+        {/* Scroll to top button */}
+        {showScrollToTop && (
+          <button
+            onClick={scrollToTop}
+            className="absolute left-4 top-4 z-10 p-2 rounded-full bg-[#181828] border border-[#2a2a44] text-[#d4a843] hover:bg-[#1e1e30] hover:border-[#d4a843]/50 transition-all shadow-[0_4px_20px_-5px_rgb(0,0,0,0.5)] animate-fade-in"
+            aria-label="Прокрутить вверх"
+            title="Наверх"
+          >
+            <ChevronUp className="w-5 h-5" strokeWidth={2.5} />
+          </button>
+        )}
+        {/* Scroll to bottom button */}
+        {showScrollToBottom && (
+          <button
+            onClick={scrollToBottom}
+            className="absolute right-4 bottom-4 z-10 p-2 rounded-full bg-[#d4a843] border border-[#d4a843] text-[#0a0a12] hover:bg-[#f0c85a] hover:border-[#f0c85a] transition-all shadow-[0_4px_20px_-5px_rgb(212_168_67_/_0.5)] animate-fade-in"
+            aria-label="Прокрутить вниз"
+            title="Вниз"
+          >
+            <ChevronDown className="w-5 h-5" strokeWidth={2.5} />
+          </button>
+        )}
       </div>
 
       <div className="border-t border-[#2a2a44] bg-[#0a0a12]/95 backdrop-blur-sm">

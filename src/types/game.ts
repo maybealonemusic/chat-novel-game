@@ -95,7 +95,9 @@ export interface GameState {
   playerBackground: string;
   selectedChatId: ChatId | null; // выбранный чат
   discoveredSecrets: string[];
-  relationshipScores: Record<CharacterId, number>;
+  // Relationship scores isolated per chat: Record<ChatId, Partial<Record<CharacterId, number>>>
+  // Each chat only has its own characters, so we use Partial to allow missing keys
+  relationshipScores: Record<ChatId, Partial<Record<CharacterId, number>>>;
   flags: Record<string, boolean>;
   isLoading: boolean;
   isTyping: boolean;

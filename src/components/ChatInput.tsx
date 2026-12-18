@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, type KeyboardEvent } from 'react';
 import { Send, Mic, Lock } from 'lucide-react';
-import { usePendingChoices, useIsLoading, useIsTyping, useAddMessage, useSetLoading, useMessages, usePlayerInfo, useRelationships, useCurrentSceneId } from '../store/gameStore';
+import { useIsLoading, useIsTyping, useAddMessage, useSetLoading, usePlayerInfo, useRelationships, useGameStore } from '../store/gameStore';
 import { cn } from '../lib/utils';
 import { CHATS } from '../data/characters';
 
@@ -9,30 +9,20 @@ export function ChatInput() {
   const [height, setHeight] = useState(44);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const pendingChoices = usePendingChoices();
   const isLoading = useIsLoading();
   const isTyping = useIsTyping();
   const addMessage = useAddMessage();
   const setLoading = useSetLoading();
-  const messages = useMessages();
-  const { background: playerBackground } = usePlayerInfo();
+  const { background: playerBackground, selectedChatId } = usePlayerInfo();
   const relationshipScores = useRelationships();
-  const currentSceneId = useCurrentSceneId();
 
-  // Определяем активный чат из текущей сцены
-  const getChatIdFromScene = (sceneId: string | null): string => {
-    if (!sceneId) return 'golden_youth';
-    if (sceneId.startsWith('golden_youth_')) return 'golden_youth';
-    if (sceneId.startsWith('street_kids_')) return 'street_kids';
-    if (sceneId.startsWith('night_shadow_')) return 'night_shadow';
-    return 'golden_youth';
-  };
+  const chatId = selectedChatId;
+  const chat = chatId ? CHATS[chatId as keyof typeof CHATS] : null;
 
-  const chatId = getChatIdFromScene(currentSceneId);
-  const chat = CHATS[chatId as keyof typeof CHATS];
-  const charactersPresent = chat ? ['narrator', ...chat.characterIds] : ['narrator', 'dilan', 'anais', 'villian'];
+  // Строгая валидация: если чат не выбран — блокируем отправку
+  const charactersPresent = chat ? ['narrator', ...chat.characterIds] : ['narrator'];
 
-  const canSend = text.trim().length > 0 && !isLoading && !isTyping && pendingChoices.length === 0;
+  const canSend = text.trim().length > 0 && !isLoading && !isTyping && !!chatId;
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -45,12 +35,14 @@ export function ChatInput() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSend) return;
+    e.stopPropagation();
+    if (!canSend || !chatId) return;
 
     const messageText = text.trim();
     setText('');
     setHeight(44);
 
+    // Добавляем сообщение игрока
     addMessage({
       characterId: 'player',
       content: messageText,
@@ -60,30 +52,47 @@ export function ChatInput() {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/chat', {
+      // Получаем СВЕЖИЕ сообщения из store ПОСЛЕ добавления сообщения игрока
+      const freshMessages = useGameStore.getState().messages;
+
+      // Cache-busting: add unique request ID to prevent cached responses
+      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+      const response = await fetch('/api/chat-main', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages,
+          messages: freshMessages,
           charactersPresent,
           playerBackground,
-          relationshipScores,
+          relationshipScores: relationshipScores[chatId] || {},
           selectedChatId: chatId,
-          sceneContext: `Игрок ответил: "${messageText}". Отыграй реакцию персонажей чата ${chat?.name || chatId}.`
+          sceneContext: `Игрок только что написал: "${messageText}". Это текущее сообщение, на которое нужно отреагировать.`,
+          requestId
         })
       });
 
       const data = await response.json();
 
       if (data.responses && Array.isArray(data.responses)) {
+        // Fire-and-forget: show messages immediately with their own delays
+        // No sequential await - all messages start their timers simultaneously
         for (const resp of data.responses) {
-          await new Promise(r => setTimeout(r, resp.delayMs || 800));
-          addMessage({
-            characterId: resp.characterId,
-            content: resp.content,
-            type: resp.type || 'dialogue'
-          });
+          const delay = resp.delayMs || 800;
+          setTimeout(() => {
+            addMessage({
+              characterId: resp.characterId,
+              content: resp.content,
+              type: resp.type || 'dialogue'
+            });
+          }, delay);
         }
+        // Turn off loading immediately after dispatching all messages
+        // The last message's delay determines when typing indicator disappears
+        const maxDelay = Math.max(...data.responses.map((r: any) => r.delayMs || 800));
+        setTimeout(() => setLoading(false), maxDelay + 200);
+      } else {
+        setLoading(false);
       }
     } catch (error) {
       console.error('Failed to get LLM response:', error);
@@ -92,7 +101,6 @@ export function ChatInput() {
         content: '(Связь прервалась. Экран мигает. Сообщение не дошло?)',
         type: 'narration'
       });
-    } finally {
       setLoading(false);
     }
   };
@@ -112,8 +120,8 @@ export function ChatInput() {
           value={text}
           onChange={e => setText(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={pendingChoices.length > 0 ? 'Сначала выбери вариант выше...' : isLoading ? 'Ожидание ответа...' : isTyping ? 'Кто-то печатает...' : 'Напиши сообщение...'}
-          disabled={isLoading || isTyping || pendingChoices.length > 0}
+          placeholder={isLoading ? 'Ожидание ответа...' : isTyping ? 'Кто-то печатает...' : 'Напиши сообщение...'}
+          disabled={isLoading || isTyping}
           rows={1}
           className={cn(
             'w-full px-4 py-3 pr-12 rounded-xl resize-none',
@@ -141,7 +149,7 @@ export function ChatInput() {
         </button>
       </div>
 
-      {pendingChoices.length === 0 && (
+      {!isLoading && !isTyping && (
         <div className="flex items-center justify-between mt-2 px-1 text-xs text-[#5a5a7a]">
           <span className="flex items-center gap-1">
             <Lock className="w-3 h-3" />

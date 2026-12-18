@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// Get port from environment (set by server.js) or default to 3000
+const VITE_PORT = parseInt(process.env.VITE_PORT || process.env.PORT || '3000', 10);
+
 export default defineConfig({
   plugins: [
     react(),
@@ -50,7 +53,14 @@ export default defineConfig({
     })
   ],
   server: {
-    port: 3000,
-    host: true
+    port: VITE_PORT,
+    host: true,
+    hmr: {
+      // HMR client connects directly to Vite port (not through main server proxy)
+      // This avoids the "Upgrade Required" issue with http-proxy-middleware
+      port: VITE_PORT,
+      host: 'localhost',
+      protocol: 'ws'
+    }
   }
 })

@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/shallow';
 import type { GameState, Message, Choice, CharacterId, Gender, ChatId } from '../types/game';
 import { CHARACTERS } from '../data/characters';
 import { getScene } from '../data/scenes';
+import { CHAT_CHARACTERS } from '../lib/llm/characterPrompts';
 
 // Stable selectors for Zustand v5 (prevents "getSnapshot should be cached" error)
 const selectMessages = (state: GameState) => state.messages;
@@ -34,6 +35,51 @@ const selectSetOnboardingComplete = (state: GameState) => state.setOnboardingCom
 const selectSaveGame = (state: GameState) => state.saveGame;
 
 const STORAGE_KEY = 'golden-chat-save';
+
+// Debounce timer for localStorage saves
+let saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+const SAVE_DEBOUNCE_MS = 300;
+
+function debouncedSaveToStorage(partialState: Partial<GameState>) {
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+  saveDebounceTimer = setTimeout(() => {
+    // Merge with current full state before saving to avoid corruption
+    const fullState = useGameStore.getState();
+    const mergedState = { ...fullState, ...partialState };
+    saveToStorage(mergedState);
+  }, SAVE_DEBOUNCE_MS);
+}
+
+function saveToStorage(state: Partial<GameState>) {
+  try {
+    const toSave = {
+      currentSceneId: state.currentSceneId,
+      messages: state.messages,
+      playerName: state.playerName,
+      playerGender: state.playerGender,
+      playerBackground: state.playerBackground,
+      selectedChatId: state.selectedChatId,
+      discoveredSecrets: state.discoveredSecrets,
+      relationshipScores: state.relationshipScores,
+      flags: state.flags,
+      onboardingComplete: state.onboardingComplete
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+  } catch (e) {
+    console.warn('Failed to save game:', e);
+  }
+}
+
+function loadFromStorage(): Partial<GameState> | null {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return null;
+    return JSON.parse(saved);
+  } catch (e) {
+    console.warn('Failed to load game:', e);
+    return null;
+  }
+}
 
 function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -74,37 +120,6 @@ function createTypingMessage(characterId: CharacterId): Message {
   };
 }
 
-function saveToStorage(state: Partial<GameState>) {
-  try {
-    const toSave = {
-      currentSceneId: state.currentSceneId,
-      messages: state.messages,
-      playerName: state.playerName,
-      playerGender: state.playerGender,
-      playerBackground: state.playerBackground,
-      selectedChatId: state.selectedChatId,
-      discoveredSecrets: state.discoveredSecrets,
-      relationshipScores: state.relationshipScores,
-      flags: state.flags,
-      onboardingComplete: state.onboardingComplete
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-  } catch (e) {
-    console.warn('Failed to save game:', e);
-  }
-}
-
-function loadFromStorage(): Partial<GameState> | null {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return null;
-    return JSON.parse(saved);
-  } catch (e) {
-    console.warn('Failed to load game:', e);
-    return null;
-  }
-}
-
 type MessageInput = {
   characterId: CharacterId;
   content: string;
@@ -136,6 +151,35 @@ interface GameStore extends GameState {
   saveGame: () => void;
 }
 
+// Load saved state synchronously at initialization
+function getInitialState() {
+  const saved = loadFromStorage();
+  if (saved) {
+    return { ...initialState, ...saved };
+  }
+  return initialState;
+}
+
+// Default relationship scores per chat (used for initialization and reset)
+// Using Partial<Record<CharacterId, number>> since each chat only has its own characters
+export const DEFAULT_RELATIONSHIPS: Record<ChatId, Partial<Record<CharacterId, number>>> = {
+  golden_youth: {
+    dilan: 0,
+    anais: 0,
+    villian: 0
+  },
+  street_kids: {
+    cap: 0,
+    spark: 0,
+    glitch: 0
+  },
+  night_shadow: {
+    vapor: 0,
+    jitter: 0,
+    echo: 0
+  }
+};
+
 const initialState = {
   currentSceneId: 'name_input' as string | null,
   messages: [] as Message[],
@@ -144,20 +188,8 @@ const initialState = {
   playerBackground: '',
   selectedChatId: null as ChatId | null,
   discoveredSecrets: [] as string[],
-  relationshipScores: {
-    dilan: 0,
-    anais: 0,
-    villian: 0,
-    cap: 0,
-    spark: 0,
-    glitch: 0,
-    vapor: 0,
-    jitter: 0,
-    echo: 0,
-    narrator: 0,
-    system: 0,
-    player: 0
-  } as Record<CharacterId, number>,
+  // Relationship scores isolated per chat: Record<ChatId, Partial<Record<CharacterId, number>>>
+  relationshipScores: DEFAULT_RELATIONSHIPS,
   flags: {} as Record<string, boolean>,
   isLoading: false,
   isTyping: false,
@@ -167,7 +199,7 @@ const initialState = {
 
 export const useGameStore = create<GameStore>()(
   (set, get) => ({
-    ...initialState,
+    ...getInitialState(),
 
     addMessage: (messageData) => {
       const message = createMessage(
@@ -178,7 +210,7 @@ export const useGameStore = create<GameStore>()(
       );
       set(state => {
         const newState = { messages: [...state.messages, message] };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -190,7 +222,7 @@ export const useGameStore = create<GameStore>()(
           messages: [...state.messages, typingMsg],
           isTyping: true
         };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -202,7 +234,7 @@ export const useGameStore = create<GameStore>()(
           messages: newMessages,
           isTyping: newMessages.some(m => m.isTyping && m.characterId !== characterId)
         };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -220,7 +252,7 @@ export const useGameStore = create<GameStore>()(
           messages: newMessages,
           isTyping: newMessages.some(m => m.isTyping)
         };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -228,7 +260,7 @@ export const useGameStore = create<GameStore>()(
     setChoices: (choices) => {
       set((_state) => {
         const newState = { pendingChoices: choices };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -236,7 +268,7 @@ export const useGameStore = create<GameStore>()(
     clearChoices: () => {
       set((_state) => {
         const newState = { pendingChoices: [] };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -244,7 +276,7 @@ export const useGameStore = create<GameStore>()(
     setLoading: (loading) => {
       set((_state) => {
         const newState = { isLoading: loading };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -252,7 +284,7 @@ export const useGameStore = create<GameStore>()(
     setTyping: (typing) => {
       set((_state) => {
         const newState = { isTyping: typing };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -260,7 +292,7 @@ export const useGameStore = create<GameStore>()(
     setPlayerInfo: (name, background) => {
       set((_state) => {
         const newState = { playerName: name, playerBackground: background };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -268,7 +300,7 @@ export const useGameStore = create<GameStore>()(
     setPlayerName: (name) => {
       set((_state) => {
         const newState = { playerName: name };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -276,15 +308,27 @@ export const useGameStore = create<GameStore>()(
     setPlayerGender: (gender) => {
       set((_state) => {
         const newState = { playerGender: gender };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
 
     setSelectedChat: (chatId) => {
-      set((_state) => {
-        const newState = { selectedChatId: chatId };
-        saveToStorage(newState);
+      set((state) => {
+        // Reset chat-specific state when switching chats
+        // Preserve existing relationships for the target chat, only initialize if missing
+        const newState = {
+          selectedChatId: chatId,
+          currentSceneId: null,
+          messages: [],
+          pendingChoices: [],
+          // Keep existing relationships for this chat, only initialize with defaults if missing
+          relationshipScores: {
+            ...state.relationshipScores,
+            [chatId]: state.relationshipScores[chatId] || DEFAULT_RELATIONSHIPS[chatId] || {}
+          }
+        };
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -292,7 +336,7 @@ export const useGameStore = create<GameStore>()(
     setOnboardingComplete: (complete) => {
       set((_state) => {
         const newState = { onboardingComplete: complete };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -301,127 +345,155 @@ export const useGameStore = create<GameStore>()(
       const scene = getScene(sceneId);
       if (!scene) {
         console.warn(`Scene ${sceneId} not found`);
-        // Ensure loading is turned off if we were in a choice flow
         set((_state) => ({ isLoading: false }));
         return;
       }
 
-      // Batch all synchronous state updates to avoid multiple re-renders
-      const updates: Partial<GameState> = { currentSceneId: sceneId };
-      if (!isAutoAdvance) updates.isLoading = true;
+      // Use functional updates to avoid stale reads during async operations
+      const shouldAutoAdvance = scene.autoAdvance && !!scene.nextSceneId;
+      const autoAdvanceTarget = scene.nextSceneId || null;
 
-      let shouldAutoAdvance = false;
-      let autoAdvanceTarget: string | null = null;
-
-      let currentMessages = get().messages;
-
-      if (scene.narration) {
-        const narrationMsg = createMessage('narrator', scene.narration, 'narration');
-        currentMessages = [...currentMessages, narrationMsg];
-      }
-
-      // Inject pre-scripted character messages for this scene (e.g., first_reactions)
-      if (scene.messages && scene.messages.length > 0) {
-        for (const msg of scene.messages) {
-          const message = createMessage(msg.characterId, msg.content, msg.type || 'dialogue');
-          currentMessages = [...currentMessages, message];
-        }
-      }
-
-      if (scene.choices && scene.choices.length > 0) {
-        updates.pendingChoices = scene.choices;
-      } else if (scene.autoAdvance && scene.nextSceneId) {
-        shouldAutoAdvance = true;
-        autoAdvanceTarget = scene.nextSceneId;
-      }
-
-      updates.messages = currentMessages;
-
-      if (!isAutoAdvance) updates.isLoading = false;
-
+      // First, apply all synchronous updates atomically
       set(state => {
+        let currentMessages = state.messages;
+
+        if (scene.narration) {
+          const narrationMsg = createMessage('narrator', scene.narration, 'narration');
+          currentMessages = [...currentMessages, narrationMsg];
+        }
+
+        if (scene.messages && scene.messages.length > 0) {
+          for (const msg of scene.messages) {
+            const message = createMessage(msg.characterId, msg.content, msg.type || 'dialogue');
+            currentMessages = [...currentMessages, message];
+          }
+        }
+
+        const updates: Partial<GameState> = {
+          currentSceneId: sceneId,
+          messages: currentMessages,
+          isLoading: !isAutoAdvance // Keep loading true for non-auto-advance until all async ops complete
+        };
+
+        if (scene.choices && scene.choices.length > 0) {
+          updates.pendingChoices = scene.choices;
+        }
+
         const newState = { ...state, ...updates };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
 
-      // Handle async operations after state update (delays for message appearance)
-      if (scene.narration) {
-        await new Promise(r => setTimeout(r, 800));
-      }
+      try {
+        // Handle async operations after state update
+        if (scene.narration) {
+          await new Promise(r => setTimeout(r, 800));
+        }
 
-      // Handle pre-scripted message delays
-      if (scene.messages && scene.messages.length > 0) {
-        for (const msg of scene.messages) {
-          if (msg.delayMs) {
-            await new Promise(r => setTimeout(r, msg.delayMs));
+        if (scene.messages && scene.messages.length > 0) {
+          for (const msg of scene.messages) {
+            if (msg.delayMs) {
+              await new Promise(r => setTimeout(r, msg.delayMs));
+            }
           }
         }
-      }
 
-      // Handle auto-advance recursively (with small delay to yield to React)
-      if (shouldAutoAdvance && autoAdvanceTarget) {
-        await new Promise(r => setTimeout(r, 50)); // yield to React
-        await get().advanceScene(autoAdvanceTarget, true);
+        // Handle auto-advance recursively
+        if (shouldAutoAdvance && autoAdvanceTarget) {
+          await new Promise(r => setTimeout(r, 50)); // yield to React
+          await get().advanceScene(autoAdvanceTarget, true);
+        } else if (!isAutoAdvance) {
+          // Only turn off loading for non-auto-advance scenes after all async ops complete
+          set((_state) => ({ isLoading: false }));
+        }
+      } catch (error) {
+        console.error('[advanceScene] Error during async operations:', error);
+        set((_state) => ({ isLoading: false }));
       }
     },
 
     makeChoice: async (choiceId) => {
-      const { pendingChoices, currentSceneId, messages } = get();
+      const { pendingChoices, currentSceneId } = get();
       const choice = pendingChoices.find(c => c.id === choiceId);
       if (!choice) return;
 
-      // Batch synchronous updates
-      const playerMsg = createMessage('player', choice.text, 'dialogue');
-      const updates: Partial<GameState> = {
-        messages: [...messages, playerMsg],
-        pendingChoices: [],
-        isLoading: true
-      };
-
-      // Handle chat selection choices - set selectedChatId and determine next scene
+      // Handle chat selection choices - validate chatId
       let nextSceneId: string | undefined = choice.leadsTo;
+      let newSelectedChatId: ChatId | undefined;
+
       if (choiceId.startsWith('choose_')) {
-        const chatId = choiceId.replace('choose_', '') as ChatId;
-        updates.selectedChatId = chatId;
+        const chatId = choiceId.replace('choose_', '');
+        // Validate chatId against known chats
+        const validChats = ['golden_youth', 'street_kids', 'night_shadow'] as ChatId[];
+        if (!validChats.includes(chatId as ChatId)) {
+          console.warn(`Invalid chatId from choice: ${chatId}`);
+          return;
+        }
+        newSelectedChatId = chatId as ChatId;
         nextSceneId = `${chatId}_intro`;
       } else if (!nextSceneId && currentSceneId) {
         const scene = getScene(currentSceneId);
         nextSceneId = scene?.nextSceneId;
       }
 
-      if (choice.consequence) {
-        const systemMsg = createMessage('system', `⚡ ${choice.consequence}`, 'system');
-        updates.messages = [...updates.messages!, systemMsg];
-      }
-
+      // Apply synchronous updates using functional update to avoid race conditions
       set(state => {
+        let updatedMessages = [...state.messages, createMessage('player', choice.text, 'dialogue')];
+
+        if (choice.consequence) {
+          const systemMsg = createMessage('system', `⚡ ${choice.consequence}`, 'system');
+          updatedMessages = [...updatedMessages, systemMsg];
+        }
+
+        const updates: Partial<GameState> = {
+          messages: updatedMessages,
+          pendingChoices: [],
+          isLoading: true
+        };
+
+        if (newSelectedChatId) {
+          updates.selectedChatId = newSelectedChatId;
+        }
+
         const newState = { ...state, ...updates };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
 
-      if (nextSceneId) {
-        await get().advanceScene(nextSceneId);
-      } else {
-        // Just turn off loading if no next scene
-        set((_state) => {
-          const newState = { isLoading: false };
-          saveToStorage(newState);
-          return newState;
-        });
+      try {
+        if (nextSceneId) {
+          // Small delay to let consequence message be visible before advancing
+          await new Promise(r => setTimeout(r, 300));
+          await get().advanceScene(nextSceneId);
+        } else {
+          set((_state) => ({ isLoading: false }));
+        }
+      } catch (error) {
+        console.error('[makeChoice] Error advancing scene:', error);
+        set((_state) => ({ isLoading: false }));
       }
     },
 
     updateRelationship: (characterId, delta) => {
       set(state => {
+        const chatId = state.selectedChatId || 'golden_youth';
+        // Validate that characterId belongs to the current chat
+        const validCharacters = CHAT_CHARACTERS[chatId] || [];
+        if (!validCharacters.includes(characterId)) {
+          console.warn(`[updateRelationship] Character ${characterId} does not belong to chat ${chatId}. Valid: ${validCharacters.join(', ')}`);
+          return state; // Silently ignore invalid updates
+        }
+        const currentScores = state.relationshipScores[chatId] || {};
         const newState = {
           relationshipScores: {
             ...state.relationshipScores,
-            [characterId]: Math.max(-100, Math.min(100, state.relationshipScores[characterId] + delta))
+            [chatId]: {
+              ...currentScores,
+              [characterId]: Math.max(-100, Math.min(100, (currentScores[characterId] || 0) + delta))
+            }
           }
         };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -429,7 +501,7 @@ export const useGameStore = create<GameStore>()(
     setFlag: (flag, value) => {
       set(state => {
         const newState = { flags: { ...state.flags, [flag]: value } };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
@@ -437,12 +509,13 @@ export const useGameStore = create<GameStore>()(
     addSecret: (secret) => {
       set(state => {
         const newState = { discoveredSecrets: [...state.discoveredSecrets, secret] };
-        saveToStorage(newState);
+        debouncedSaveToStorage(newState);
         return newState;
       });
     },
 
     resetGame: () => {
+      if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
       set(initialState);
       localStorage.removeItem(STORAGE_KEY);
     },
@@ -450,12 +523,16 @@ export const useGameStore = create<GameStore>()(
     loadSave: () => {
       const saved = loadFromStorage();
       if (saved) {
-        set(saved);
+        // Merge with initialState to ensure new fields get defaults
+        set({ ...initialState, ...saved });
       }
     },
 
     saveGame: () => {
       // Manual save - state is already saved on each action
+      // Force immediate save by clearing debounce timer and saving
+      if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+      saveToStorage(get());
     }
   })
 );

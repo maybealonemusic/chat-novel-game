@@ -1,6 +1,7 @@
 import type { Choice } from '../types/game';
 import { useMakeChoice } from '../store/gameStore';
 import { cn } from '../lib/utils';
+import { useState } from 'react';
 
 interface ChoiceButtonsProps {
   choices: Choice[];
@@ -9,10 +10,22 @@ interface ChoiceButtonsProps {
 
 export function ChoiceButtons({ choices, onChoice }: ChoiceButtonsProps) {
   const makeChoice = useMakeChoice();
+  const [processingChoiceId, setProcessingChoiceId] = useState<string | null>(null);
+
+  console.log('[ChoiceButtons] Rendering, choices:', choices.length, 'makeChoice:', typeof makeChoice);
 
   const handleClick = (choiceId: string) => {
+    // Double-click protection: ignore if already processing a choice
+    if (processingChoiceId) {
+      console.log('[ChoiceButtons] Ignored click - already processing:', processingChoiceId);
+      return;
+    }
+    console.log('[ChoiceButtons] Clicked choice:', choiceId);
+    setProcessingChoiceId(choiceId);
     onChoice?.(choiceId);
     makeChoice(choiceId);
+    // Reset after a short delay to allow state to update
+    setTimeout(() => setProcessingChoiceId(null), 500);
   };
 
   if (!choices.length) return null;
@@ -21,6 +34,7 @@ export function ChoiceButtons({ choices, onChoice }: ChoiceButtonsProps) {
     <div className="flex flex-col gap-2 px-4 pb-4 animate-fade-in" role="list" aria-label="Варианты ответа">
       {choices.map((choice, index) => (
         <button
+          type="button"
           key={choice.id}
           onClick={() => handleClick(choice.id)}
           className={cn(
