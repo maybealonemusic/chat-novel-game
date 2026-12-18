@@ -2,5 +2,26 @@
   "buildCommand": "npm run build",
   "devCommand": "npm run dev",
   "installCommand": "npm install",
-  "framework": "vite"
+  "framework": "vite",
+  "functions": {
+    "api/chat-main.js": {
+      "runtime": "nodejs20.x",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/chat",
+      "destination": "/api/chat-main.js"
+    },
+    {
+      "source": "/api/chat-main",
+      "destination": "/api/chat-main.js"
+    }
+  ],
+  "env": {
+    "NVIDIA_API_KEY": "@nvidia_api_key",
+    "GROQ_API_KEY": "@groq_api_key",
+    "OPENROUTER_API_KEY": "@openrouter_api_key"
+  }
 }
